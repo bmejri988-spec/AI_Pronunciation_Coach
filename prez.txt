@@ -1,0 +1,50 @@
+Slide 1 — Objective
+move on to the next objective which is  automatically score pronunciation.
+
+Slide 2 — Dataset
+We use the SpeechOcean762 dataset, which contains 5,000 labeled speech recordings from native and non-native speakers.
+
+Slide 3 — Preprocessing (Overview)
+The preprocessing pipeline prepares raw audio signals and labels so they can be efficiently used by a deep learning model.
+
+Slide 4 — Audio Standardization
+All audio samples are standardized to the same sampling rate and format .
+
+Slide 5 — Padding & Masking
+Because speech recordings have different lengths, shorter audio signals are padded with zeros.
+
+Slide 6 — Label Selection
+We focus on three pronunciation dimensions: Accuracy, Fluency, and Prosodic quality, which reflect key aspects of spoken language assessment.
+
+Slide 7 — Label Normalization
+Original scores in the range 0–10 are normalized to 0–1, which improves training stability and optimization efficiency.
+
+Slide 8 — Model Architecture
+Wav2Vec2 extracts high-level speech representations from raw audio, which are aggregated and passed to a regression head that predicts the three pronunciation scores simultaneously.
+
+Slide 9 — Training Strategy
+The model is trained using supervised regression by fine-tuning a pretrained speech model, allowing it to adapt to pronunciation scoring while keeping training stable.
+
+Slide 10 — Freeze & Unfreeze
+The Wav2Vec2 feature extractor is frozen initially to stabilize training, then unfrozen to allow fine-grained adaptation to pronunciation features.
+
+Slide 11 — Optimization
+We use the AdamW optimizer , as it provides stable convergence and works well for fine-tuning deep pretrained models.
+
+Slide 12 — Evaluation Metrics
+We use RMSE and MAE to measure prediction error, and Pearson and Spearman correlations to evaluate agreement and ranking consistency with human scores.
+
+Slide 13 — Evaluation Results
+Fluency and prosodic scores show lower errors and higher correlations, while accuracy is more challenging due to its fine-grained phoneme-level nature.
+
+Slide 14 — Overall Interpretation
+Overall, the model follows human scoring trends well across all dimensions, with stronger performance on fluency and prosody than on strict pronunciation accuracy.
+
+Slide 15 — Explainable AI (XAI)
+After training, we apply gradient-based saliency to measure how sensitive each predicted score is to different time regions of the audio signal.
+
+Slide 16 — XAI Insight
+Saliency maps show that the model focuses on meaningful speech regions rather than silence, validating that predictions rely on relevant acoustic information.
+
+Slide 17 — Conclusion
+This work demonstrates an effective end-to-end pronunciation scoring system with strong alignment to human ratings, and shows how XAI can validate and interpret deep learning decisions.

@@ -1,0 +1,383 @@
+================================================================================
+                    PRONUNCIATION MODEL - REPORT
+================================================================================
+
+Project Name: Pronunciation Quality Assessment Model
+Date Generated: 2025-12-30
+Dataset: SpeechOcean762
+Model Architecture: Wav2Vec2 Base (Facebook)
+
+
+================================================================================
+1. PROJECT OVERVIEW
+================================================================================
+
+This project implements a deep learning model for automatic pronunciation quality 
+assessment using the Wav2Vec2 architecture. The model evaluates three key aspects 
+of speech quality:
+  • Accuracy: Correctness of pronunciation
+  • Fluency: Smoothness and naturalness of speech
+  • Prosodic: Quality of intonation, stress, and rhythm
+
+The project also includes:
+  • Completeness scoring using Word Error Rate (WER) calculation
+  • Saliency mapping for model interpretability
+  • Multi-output regression approach with range [0-10] for all metrics
+
+
+================================================================================
+2. TECHNICAL STACK & DEPENDENCIES
+================================================================================
+
+Framework & Libraries:
+  • PyTorch: Deep learning framework
+  • Transformers (HuggingFace): Pre-trained model architecture
+  • Datasets (HuggingFace): Dataset loading and processing
+  • Librosa: Audio processing library
+  • Scikit-learn: Machine learning metrics and utilities
+  • SciPy: Statistical calculations
+  • TQDM: Progress tracking
+
+Pre-trained Models Used:
+  • facebook/wav2vec2-base: Base model for pronunciation assessment (3 outputs)
+  • facebook/wav2vec2-base-960h: Pre-trained CTC model for ASR/completeness
+
+Dependencies Installed:
+  • FFmpeg: Audio format conversion
+  • PyTorch with CUDA support (if available)
+  • TorchAudio: Audio I/O and processing
+
+
+================================================================================
+3. DATASET SPECIFICATION
+================================================================================
+
+Dataset Name: SpeechOcean762 (mispeech/speechocean762)
+Dataset Source: HuggingFace Datasets
+
+Dataset Structure:
+  • Training Set: Contains labeled speech samples with quality scores
+  • Test Set: Used for evaluation and validation
+  • Sampling Rate: 16,000 Hz (standard for speech processing)
+  • Audio Format: Array format with reference text
+
+Target Labels (Ground Truth):
+  • accuracy_score: Pronunciation accuracy [0-10]
+  • fluency_score: Speech fluency [0-10]
+  • prosodic_score: Prosodic quality [0-10]
+  • text: Reference text spoken by speaker
+
+Dataset Normalization:
+  • Original labels normalized to [0, 1] range for training
+  • Denormalized to [0-10] range for evaluation and reporting
+
+
+================================================================================
+4. DATA PROCESSING PIPELINE
+================================================================================
+
+Step 1: Dataset Loading
+  - Load SpeechOcean762 from HuggingFace
+  - Extract train/test splits
+  - Inspect columns and structure
+
+Step 2: Audio Preprocessing
+  - Processor: Wav2Vec2Processor from facebook/wav2vec2-base
+  - Sampling Rate: 16,000 Hz
+  - Padding: Dynamic padding to handle variable length audio
+  - Attention Mask: Generated to handle padded sequences
+
+Step 3: Custom PyTorch Dataset Class (PronunciationDataset)
+  - Loads audio samples with metadata
+  - Normalizes labels to [0, 1] range (dividing by 10.0)
+  - Returns dictionary with audio, sampling rate, and labels
+
+Step 4: Batch Collation (collate_fn function)
+  - Pads variable-length audio sequences
+  - Ensures attention_mask presence for masking padded tokens
+  - Stack labels into tensor format
+  - Returns batched tensors ready for model input
+
+Step 5: Data Loaders
+  - Training DataLoader: Batch size 8, shuffled for stochasticity
+  - Evaluation DataLoader: Batch size 8, sequential for consistency
+
+
+================================================================================
+5. MODEL ARCHITECTURE & CONFIGURATION
+================================================================================
+
+Base Model: Wav2Vec2ForSequenceClassification
+  - Pre-trained on 960 hours of LibriSpeech data
+  - Feature Extractor: CNN layers for audio feature extraction
+  - Transformer: 12-layer transformer encoder
+  - Sequence Classification Head: Linear layer mapping to 3 outputs
+
+Model Configuration:
+  - Input: Raw audio waveform (input_values)
+  - Output: 3 regression targets (accuracy, fluency, prosodic)
+  - Problem Type: Multi-output regression (MSELoss)
+  - Output Range: [0, 1] (normalized) → [0, 10] (denormalized)
+
+Feature Extractor Handling:
+  - Initially frozen to preserve pre-trained audio features
+  - Unfrozen after epoch 1 for fine-tuning
+  - This two-stage approach balances stability and adaptation
+
+
+================================================================================
+6. TRAINING STRATEGY & HYPERPARAMETERS
+================================================================================
+
+Training Configuration:
+  • Epochs: 5
+  • Learning Rate: 1e-5 (low for fine-tuning)
+  • Batch Size: 8
+  • Loss Function: Mean Squared Error (MSE) for regression
+  • Optimizer: AdamW (Adam with decoupled weight decay)
+
+Gradient Optimization:
+  • Gradient Accumulation Steps: 2
+    - Accumulate gradients over 2 steps before update
+    - Effective batch size: 16 (8 × 2)
+  • Gradient Clipping: Max norm = 1.0
+    - Prevents exploding gradients
+
+Learning Rate Scheduling:
+  • Scheduler: Linear warmup with decay
+  • Total Training Steps: (len(train_loader) × epochs) ÷ grad_accum_steps
+  • Warmup Steps: 10% of total steps
+  • Purpose: Gradually increase LR, then decay linearly
+
+Automatic Mixed Precision (AMP):
+  • Enabled on CUDA devices
+  • GradScaler for stable loss scaling
+  • Reduces memory usage and improves speed
+
+Device Handling:
+  • Automatic detection of CUDA availability
+  • Falls back to CPU if CUDA not available
+  • All tensors moved to appropriate device
+
+
+================================================================================
+7. TRAINING PROCESS DETAILS
+================================================================================
+
+Epoch-wise Behavior:
+  1. Epoch 0:
+     - Feature extractor remains frozen
+     - Only classification head is trained
+     - Stabilizes training with pre-trained features
+
+  2. Epochs 1-4:
+     - Feature extractor unfrozen
+     - All parameters available for fine-tuning
+     - Allows model to adapt to pronunciation task
+
+Training Loop Implementation:
+  1. Set model to training mode
+  2. Process batches through training loader
+  3. Forward pass through model
+  4. Compute MSE loss with label scaling
+  5. Backward pass with mixed precision
+  6. Gradient accumulation every 2 steps
+  7. Gradient clipping to prevent explosion
+  8. Optimizer step
+  9. Learning rate scheduler step
+  10. Progress bar with loss and LR display
+
+Optimization Efficiency Measures:
+  - set_to_none=True: Memory optimization in zero_grad
+  - Autocast: Reduces computation in non-critical layers
+  - GradScaler: Maintains numerical stability
+
+
+================================================================================
+8. EVALUATION METRICS & METHODOLOGY
+================================================================================
+
+Evaluation Approach:
+  - Test set predictions in inference mode (no gradients)
+  - Batch processing for efficiency
+  - Metrics computed per target dimension
+
+Metrics Computed for Each Target:
+
+A. RMSE (Root Mean Squared Error)
+   - Formula: sqrt(mean((y_true - y_pred)^2))
+   - Unit: Score points [0-10]
+   - Interpretation: Lower is better, penalizes larger errors
+
+B. MAE (Mean Absolute Error)
+   - Formula: mean(|y_true - y_pred|)
+   - Unit: Score points [0-10]
+   - Interpretation: Average absolute prediction error
+
+C. Pearson Correlation Coefficient
+   - Range: [-1, 1]
+   - Measures: Linear correlation between predictions and ground truth
+   - Interpretation: 1.0 = perfect positive correlation
+
+D. Spearman Rank Correlation
+   - Range: [-1, 1]
+   - Measures: Monotonic relationship (non-linear)
+   - Interpretation: More robust to outliers than Pearson
+
+Evaluation Results Expected Format:
+  accuracy    | RMSE=X.XX MAE=X.XX Pearson=0.XXX Spearman=0.XXX
+  fluency     | RMSE=X.XX MAE=X.XX Pearson=0.XXX Spearman=0.XXX
+  prosodic    | RMSE=X.XX MAE=X.XX Pearson=0.XXX Spearman=0.XXX
+
+
+================================================================================
+9. COMPLETENESS ASSESSMENT (WER-BASED)
+================================================================================
+
+Purpose:
+  Evaluates how completely the speaker articulates the reference text,
+  computed using Word Error Rate (WER) between reference and hypothesis.
+
+Implementation Components:
+
+A. Text Normalization Function (normalize_text)
+   - Convert to lowercase
+   - Remove non-alphabetic characters (except apostrophes)
+   - Collapse multiple spaces to single space
+   - Strip leading/trailing whitespace
+   Purpose: Standardize text for fair comparison
+
+B. Edit Distance Calculation (edit_distance)
+   - Dynamic Programming approach
+   - Computes minimum edits (insertions, deletions, substitutions)
+   - Builds 2D matrix of edit distances
+   - Result: Levenshtein distance between sequences
+
+C. Completeness Scoring Function (completeness_score)
+   Input: Audio array, reference text
+   Steps:
+     1. Load pre-trained STT model (facebook/wav2vec2-base-960h)
+     2. Process audio through CTC model
+     3. Get character logits
+     4. Decode logits to word sequence
+     5. Normalize both reference and hypothesis text
+     6. Calculate edit distance between word sequences
+     7. Compute WER = edit_distance / reference_word_count
+     8. Convert WER to completeness score: max(0, min((1 - WER) * 10, 10))
+   
+   Output Range: [0-10]
+     - 10.0: Perfect match (WER = 0)
+     - 0.0: No overlap or WER > 1.0
+
+Quality Indicator:
+   - Higher completeness score = more complete articulation
+   - Captures whether speaker actually speaks the required text
+   - Independent from accuracy/fluency/prosodic quality
+
+
+================================================================================
+10. EXPLAINABILITY & SALIENCY ANALYSIS
+================================================================================
+
+Purpose:
+  Identify which parts of the audio signal are most important for
+  predicting each quality dimension (accuracy, fluency, prosodic).
+
+Saliency Mapping Method:
+
+A. Gradient-based Saliency
+   - Compute gradient of each prediction with respect to input
+   - Gradient magnitude = importance score
+   - Process: model(audio).logits[target_dim].backward()
+
+B. Smoothing & Normalization (smooth_and_norm function)
+   - Window size: 20ms (typical phoneme duration)
+   - Apply moving average to reduce noise
+   - Normalize to [0, 1] range using min-max scaling
+   - Result: Smooth importance curve
+
+C. Segmentation Analysis (top_segments function)
+   - Divide audio into 250ms segments
+   - Compute mean importance per segment
+   - Rank segments by importance score
+   - Top-5 segments identified for each target
+
+Output Interpretation:
+   - For each target (accuracy, fluency, prosodic):
+     * Visualization: Waveform + importance overlay
+     * Identification: Top-5 most critical time windows
+     * Use case: Understand model decisions, provide feedback
+
+
+================================================================================
+11. MODEL DEPLOYMENT & PERSISTENCE
+================================================================================
+
+Saved Artifacts:
+
+A. Model Files (wav2vec2_pronunciation_model/ directory)
+   - config.json: Model configuration and hyperparameters
+   - model.safetensors: Model weights (safetensors format)
+   - preprocessor_config.json: Processor configuration
+   - special_tokens_map.json: Special token mappings
+   - tokenizer_config.json: Tokenizer configuration
+   - vocab.json: Vocabulary mappings
+
+B. Processor Files
+   - Wav2Vec2Processor configuration for consistent audio preprocessing
+   - Ensures inference uses same preprocessing as training
+
+C. Save Mechanism
+   - model.save_pretrained(save_dir)
+   - processor.save_pretrained(save_dir)
+   - Compatible with HuggingFace transformers library
+
+
+================================================================================
+12. PROJECT FILE STRUCTURE
+================================================================================
+
+Current Workspace:
+  c:\Users\bechi\Desktop\pronunciation_project/
+  ├── app.py                           # Streamlit application
+  ├── streamlit.py                     # Streamlit interface
+  ├── Pronunciation_model.ipynb        # Main notebook (this report's source)
+  ├── requirements.txt                 # Python dependencies
+  └── wav2vec2_pronunciation_model/    # Saved model directory
+      ├── config.json
+      ├── model.safetensors
+      ├── preprocessor_config.json
+      ├── special_tokens_map.json
+      ├── tokenizer_config.json
+      └── vocab.json
+
+================================================================================
+18. CONCLUSION
+================================================================================
+
+This pronunciation quality assessment model represents a sophisticated application
+of transfer learning and fine-tuning techniques to the speech quality assessment
+domain. By leveraging the Wav2Vec2 architecture pre-trained on 960 hours of speech,
+the model achieves effective multi-dimensional pronunciation evaluation.
+
+Key Strengths:
+  • Robust pre-trained representations
+  • Multi-output regression for holistic assessment
+  • Explainability through saliency analysis
+  • Comprehensive evaluation framework
+  • Reproducible and well-documented
+
+The model is production-ready for deployment in:
+  • Language learning applications
+  • Pronunciation training systems
+  • Speech assessment platforms
+  • Accessibility tools for speech improvement
+
+For questions about specific aspects or further development, refer to the
+notebook cells and configuration files in the project directory.
+
+
+================================================================================
+Model Version: Wav2Vec2 Base Fine-tuned
+Dataset: SpeechOcean762
+================================================================================
